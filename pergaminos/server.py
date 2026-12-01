@@ -6,6 +6,9 @@
 依赖: mcp>=2.2, ./config, ./net, ./sources
 
 运行: python -m pergaminos.server    （stdio）
+
+工具面（2026-12-01）：./strict_tools.py 给每个工具的描述首行加签名（≤160 字符），
+并在 _on_call_tool 前置校验未知键/缺必填 —— 错误返回**用法卡**而不是 {"error":...}。
 """
 
 from __future__ import annotations
@@ -397,6 +400,11 @@ _TOOLS = [
 ]
 
 
+from .strict_tools import card, check, harden  # noqa: E402  —— 首行签名 + 用法卡（2026-12-01）
+
+_TOOLS = harden(_TOOLS)
+
+
 async def _on_list_tools(ctx: Any, params: Any) -> ListToolsResult:
     return ListToolsResult(tools=_TOOLS)
 
@@ -404,6 +412,9 @@ async def _on_list_tools(ctx: Any, params: Any) -> ListToolsResult:
 async def _on_call_tool(ctx: Any, params: CallToolRequestParams) -> CallToolResult:
     name = params.name
     args = dict(params.arguments or {})
+    _bad = check(name, args)
+    if _bad is not None:
+        return CallToolResult(content=[TextContent(type="text", text=_bad)])
     try:
         if name == "paper_search":
             payload = await asyncio.to_thread(do_search, args)
